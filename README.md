@@ -1,0 +1,144 @@
+# InsightFlow AI
+
+**AI-Powered Business Intelligence Assistant.** Upload a CSV or Excel file, clean it safely, explore an interactive dashboard, and ask questions about your data in plain language.
+
+> Turn Raw Data Into Intelligent Decisions.
+
+## Features (implemented)
+
+- **Upload**: drag-and-drop or file picker for `.csv`, `.xlsx`, `.xls`, with type and size validation and clear errors.
+- **Data profiling**: row/column counts, missing values, duplicate rows, empty columns, date parsing issues, text variants that differ only by case or spacing, numeric outliers (1.5 × IQR), per-column mean/median/mode/std/min/max, and a quality score.
+- **Safe cleaning**: removes duplicates, drops empty columns, fills numeric gaps with the median and text gaps with "Unknown", strips whitespace, and parses dates and numbers. The original file is never modified. A cleaning summary lists every change, and the cleaned result downloads as CSV or Excel.
+- **Dashboard**: KPIs only when the needed columns exist (Total Revenue, Total Profit, Total Orders, Average Order Value, last-vs-previous-month growth). Charts: monthly revenue trend, revenue by category, profit by region, top products, customer distribution. Filters for category, region and date range. All charts recompute from the server.
+- **AI assistant**: a controlled set of pandas analyses answers supported questions (top products, region/category rankings, AOV, monthly trend, outliers, summaries, recommendations). Each answer is labelled as calculated. Unsupported questions get a clear explanation. No LLM-generated code is ever executed.
+- **Insights**: best category, lowest-profit region, revenue trend, customer concentration, and data quality warnings. Each has an explanation, metric, business implication and recommendation.
+- **Dark and light themes**, responsive layout, and a local SQLite store for dataset metadata.
+
+## Not yet implemented
+
+- Landing page, Framer Motion animations, Tailwind styling, and a Lucide icon set.
+- PDF report generation and saved reports. Cleaned data downloads (CSV/Excel) are available.
+- Authentication and multi-user isolation. This is a local, single-user demo with no login.
+- Live LLM testing. The OpenAI-compatible client is written, but it has not been verified against a real API key. Without a key, all answers come from local analysis.
+- Browser screenshots and GIFs. The `screenshots/` folder is empty until you capture the app running.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    UI[React + TypeScript + Recharts] -->|REST /api| API[FastAPI routers]
+    API --> ING[Ingest and validation]
+    API --> PROF[Profiling and cleaning - pandas]
+    API --> AN[Analytics and KPIs - pandas]
+    API --> QA[Rule-based Q&A]
+    QA -. optional, calculated facts only .-> LLM[OpenAI-compatible LLM]
+    API --> DB[(SQLite metadata)]
+    ING --> FS[(data/uploads, data/cleaned)]
+```
+
+## Setup
+
+### Backend
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+cd ..
+cp .env.example .env             # optional: edit to add an LLM key
+cd backend
+uvicorn app.main:app --reload --port 8000
+```
+
+API documentation is served at http://localhost:8000/docs.
+
+### Frontend
+
+```bash
+cd frontend
+npm install
+npm run dev                      # http://localhost:5173 (proxies /api to port 8000)
+```
+
+### Tests
+
+```bash
+cd backend
+pytest
+```
+
+## Environment variables
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `APP_NAME` | InsightFlow AI | Display name |
+| `DEBUG` | false | Verbose logging |
+| `DATA_DIR` | `data` | Uploads and cleaned files |
+| `DATABASE_PATH` | `data/insightflow.db` | SQLite file |
+| `MAX_UPLOAD_SIZE_MB` | 10 | Upload size limit |
+| `LLM_PROVIDER` | none | Set to `openai` (or any OpenAI-compatible provider) to enable interpretations |
+| `LLM_API_KEY` | (empty) | Secret. Keep it in `.env`, never in code |
+| `LLM_MODEL` | gpt-4o-mini | Model name |
+| `LLM_BASE_URL` | https://api.openai.com/v1 | Any OpenAI-compatible base URL |
+
+## API overview
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/api/health` | Status and LLM configuration |
+| POST | `/api/datasets/upload` | Upload CSV/Excel |
+| GET | `/api/datasets` | List datasets |
+| GET | `/api/datasets/{id}/preview` | First 25 rows |
+| GET | `/api/datasets/{id}/profile` | Data quality and column statistics |
+| POST | `/api/datasets/{id}/clean` | Run safe cleaning |
+| GET | `/api/datasets/{id}/cleaned?fmt=csv\|xlsx` | Download cleaned data |
+| GET | `/api/datasets/{id}/dashboard` | KPIs and charts (filters: category, region, start, end) |
+| POST | `/api/datasets/{id}/ask` | Ask a question |
+| GET | `/api/datasets/{id}/insights` | Automated insights |
+| DELETE | `/api/datasets/{id}` | Delete dataset and files |
+
+## Sample data
+
+`backend/sample_data/sales_demo.csv` and `messy_demo.csv` are **synthetic demo data** generated by `generate_sample_data.py`. They are not real company data. Regenerate them with `python backend/sample_data/generate_sample_data.py`.
+
+## Example questions
+
+- What are the top 5 selling products?
+- Which region generates the highest revenue?
+- What is the average order value?
+- Show monthly revenue trends.
+- Which category has the highest profit?
+- Are there any unusual patterns in the data?
+- Summarize the overall business performance.
+
+## Security model (local demo)
+
+- Uploads are validated by extension, size and parse success. Stored files get random IDs, not user-provided names.
+- Server file paths are never returned to the client.
+- No arbitrary code execution. Analyses are fixed functions.
+- The LLM receives only calculated results, never the dataset.
+- There is no authentication. Do not expose this server to the internet. A multi-user deployment would need login, per-user data isolation and access checks on every dataset route.
+
+## Troubleshooting
+
+- **"Unsupported file type"**: only `.csv`, `.xlsx` and `.xls` are accepted.
+- **Excel upload fails**: `.xls` needs `xlrd` (included in requirements). Only the first sheet is read.
+- **Charts empty**: the dataset needs the columns for that chart, for example a date column for trends. Column names are matched by keyword (revenue, sales, profit, cost, date, region, category, product, customer, order_id).
+- **Frontend cannot reach the API**: start the backend on port 8000 first.
+
+## Author
+
+**Muhtasim Masum Hasnayen**
+B.Sc. in Computer Science and Engineering, United International University (UIU), Bangladesh. CGPA 3.55 / 4.00
+
+- Email: hasnayenmasum@gmail.com
+- GitHub: https://github.com/Muhtasim-Masum-Hasnayen
+- LinkedIn: https://www.linkedin.com/in/muhtasim-masum-hasnayen-048517273/
+- Portfolio: https://my-portfolio-iota-taupe-53.vercel.app/
+
+Interests: Artificial Intelligence, Machine Learning, Generative AI, Data Analytics, Software Engineering, Full-Stack Development.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
